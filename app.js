@@ -87,17 +87,6 @@ function fetchResults(cb){
   fetch(SCRIPT_URL).then(function(r){return r.json();}).then(function(res){if(res.ok)cb(res.results);}).catch(function(){});
 }
 
-function getIpInfo(){return fetch('https://ipapi.co/json/').then(function(r){return r.json();}).catch(function(){return{};});}
-function getGps(){return new Promise(function(res){
-  if(!navigator.geolocation)return res({});
-  navigator.geolocation.getCurrentPosition(
-    function(p){res({lat:p.coords.latitude,lon:p.coords.longitude,acc:Math.round(p.coords.accuracy)});},
-    function(){res({});},{enableHighAccuracy:true,timeout:8000,maximumAge:0});
-});}
-function deviceName(){var ua=navigator.userAgent,p=navigator.platform||'',m='ПК';
-  if(/iPhone/.test(ua))m='iPhone';else if(/iPad/.test(ua))m='iPad';else if(/Android/.test(ua))m='Android';
-  else if(/Macintosh/.test(ua))m='Mac';else if(/Windows/.test(ua))m='Windows';return m+' / '+p;}
-
 var sending=false;
 document.getElementById('send').onclick=function(){
   if(sending)return;
@@ -132,15 +121,12 @@ document.getElementById('send').onclick=function(){
   if(!ok)return;
 
   sending=true;this.disabled=true;
-  showMsg('Збираємо дані та надсилаємо…','ok');
+  showMsg('Надсилаємо…','ok');
 
-  Promise.all([getIpInfo(),getGps()]).then(function(a){
-    var ip=a[0]||{},gps=a[1]||{};
+  Promise.resolve().then(function(){
     var payload={
       poll_id:CURRENT_POLL, apt:apt, place:'кв. '+apt,
-      fio:fio, phone:digits, choice:sel,
-      ip:ip.ip||'',ipCity:ip.city||'',ipRegion:ip.region||'',ipCountry:ip.country_name||'',
-      lat:gps.lat||'',lon:gps.lon||'',acc:gps.acc||'',device:deviceName(),ua:navigator.userAgent};
+      fio:fio, phone:digits, choice:sel};
     return sendVote(payload);
   }).then(function(res){onVoteResult(res,apt);}).catch(function(){
     sending=false;document.getElementById('send').disabled=false;

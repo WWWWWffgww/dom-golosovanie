@@ -1,4 +1,8 @@
 /**
+ * LEGACY: цей файл — стара версія бекенду (Google Apps Script). Сайт зараз працює через
+ * Cloudflare Worker + D1 (див. SCRIPT_URL в index.html), код Worker у репозиторії відсутній.
+ * Зміни нижче стосуються лише цього файлу, якщо його ще хтось розгортає.
+ *
  * ГОЛОСУВАННЯ ЖБК «МЕТРОБУДІВНИК-3» — бекенд (Google Apps Script)
  * Зберігає голоси + систему адміністраторів (вхід, пароль, відновлення по email,
  * підтвердження/бан додаткових адмінів) у Google Таблиці.
@@ -17,6 +21,7 @@
 
 // ====== НАЛАШТУВАННЯ ======
 var SETUP_KEY = 'demo';                       // секрет для створення ПЕРШОГО адміна
+var REGISTRATION_OPEN = false;                // true — дозволити самореєстрацію нових адмінів
 var SHEET_NAME = 'Голоси';
 var ADMIN_SHEET = 'Адміни';
 var QUESTION = 'Чи потрібне нам резервне опалення?';
@@ -63,7 +68,19 @@ function tally_(sh){
 }
 function hex_(bytes){ var s=''; for(var i=0;i<bytes.length;i++) s+=('0'+(bytes[i]&255).toString(16)).slice(-2); return s; }
 function hash_(pw,salt){ return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt+':'+pw, Utilities.Charset.UTF_8)); }
-function rnd_(n,alpha){ var c=alpha||'ABCDEFGHJKLMNPQRSTUVWXYZ23456789abcdefghijkmnpqrstuvwxyz', s=''; for(var i=0;i<n;i++) s+=c.charAt(Math.floor(Math.random()*c.length)); return s; }
+function rnd_(n,alpha){ // криптостійкий генератор: Utilities.getUuid() -> безпечний випадковий UUID v4
+  var c=alpha||'ABCDEFGHJKLMNPQRSTUVWXYZ23456789abcdefghijkmnpqrstuvwxyz', s='';
+  while(s.length<n){
+    var hex=Utilities.getUuid().replace(/-/g,'');
+    for(var i=0;i+4<=hex.length && s.length<n;i+=4){ var v=parseInt(hex.substr(i,4),16); if(v<65536-(65536%c.length)) s+=c.charAt(v%c.length); }
+  }
+  return s;
+}
+// ліміт спроб (вхід/код відновлення): не більше 8 за 15 хв на email
+function tooMany_(kind,email){
+  var cache=CacheService.getScriptCache(), key=kind+':'+normEmail_(email), n=parseInt(cache.get(key)||'0',10);
+  if(n>=8) return true; cache.put(key,String(n+1),900); return false;
+}
 function now_(){ return new Date().getTime(); }
 function normEmail_(e){ return String(e||'').trim().toLowerCase(); }
 
@@ -129,8 +146,8 @@ function handleVote_(d){
       for(var i=0;i<aptCol.length;i++) if(parseInt(aptCol[i][0],10)===apt)
         return json_({ok:false,error:'Квартира № '+apt+' вже проголосувала. Змінити голос не можна.',results:tally_(sh)});
     }
-    sh.appendRow([new Date(),apt,String(d.place||'кв. '+apt),fio,"'"+digits,choice,
-      d.ip||'',d.ipCity||'',d.ipRegion||'',d.ipCountry||'',d.lat||'',d.lon||'',d.acc||'',d.device||'',d.ua||'']);
+    // IP/GPS/UA від клієнта більше не довіряємо й не зберігаємо; place — завжди «кв. N»
+    sh.appendRow([new Date(),apt,'кв. '+apt,fio,"'"+digits,choice,'','','','','','','','','']);
     return json_({ok:true,results:tally_(sh)});
   }catch(err){ return json_({ok:false,error:'Помилка: '+err}); }
   finally{ lock.releaseLock(); }
@@ -160,6 +177,7 @@ function handleAdmin_(d){
     }
 
     if(a==='admin_register'){
+      if(!REGISTRATION_OPEN) return json_({ok:false,error:'Реєстрацію нових адміністраторів закрито'});
       if(adminCount_()===0) return json_({ok:false,error:'Спочатку має бути створений перший адміністратор'});
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json_({ok:false,error:'Невірний email'});
       if(pw.length<6) return json_({ok:false,error:'Пароль мінімум 6 символів'});
@@ -171,6 +189,7 @@ function handleAdmin_(d){
     }
 
     if(a==='admin_login'){
+      if(tooMany_('login',email)) return json_({ok:false,error:'Забагато спроб. Спробуйте через 15 хвилин'});
       var r=adminRow_(email);
       if(!r) return json_({ok:false,error:'Невірний email або пароль'});
       if(r.obj.status==='banned') return json_({ok:false,error:'Доступ заборонено'});
@@ -181,6 +200,7 @@ function handleAdmin_(d){
     }
 
     if(a==='admin_recover_request'){
+      if(tooMany_('recreq',email)) return json_({ok:true}); // не розкриваємо і не спамимо
       var r3=adminRow_(email);
       if(!r3 || r3.obj.status==='banned') return json_({ok:true}); // не розкриваємо існування
       var code=rnd_(6,'0123456789');
@@ -191,6 +211,7 @@ function handleAdmin_(d){
     }
 
     if(a==='admin_recover_confirm'){
+      if(tooMany_('recconf',email)) return json_({ok:false,error:'Забагато спроб. Спробуйте через 15 хвилин'});
       var r4=adminRow_(email);
       if(!r4) return json_({ok:false,error:'Невірний код'});
       if(!r4.obj.rec_code || String(r4.obj.rec_code)!==String(d.code||'')) return json_({ok:false,error:'Невірний код'});
