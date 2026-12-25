@@ -354,8 +354,9 @@ function api(action,payload){
 var SCR=['scrSetup','scrLogin','scrRegister','scrRec1','scrRec2','panel'];
 function show(id){SCR.forEach(function(s){document.getElementById(s).classList.toggle('hide',s!==id);});}
 function setMsg(id,t,c){var m=document.getElementById(id);m.textContent=t;m.className='msg '+(c||'');}
-function token(){return localStorage.getItem(TOK_KEY)||'';}
-function setToken(t){if(t)localStorage.setItem(TOK_KEY,t);else localStorage.removeItem(TOK_KEY);}
+try{localStorage.removeItem(TOK_KEY);}catch(e){} /* прибрати токен, збережений раніше назавжди */
+function token(){return sessionStorage.getItem(TOK_KEY)||'';}
+function setToken(t){if(t)sessionStorage.setItem(TOK_KEY,t);else sessionStorage.removeItem(TOK_KEY);}
 
 window.addEventListener('load',function(){
   if(token()){ loadPanel(); }
