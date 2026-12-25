@@ -449,12 +449,12 @@ function renderPolls(polls){
     var st=p.status==='active'?'<span class="st st-active">Активне</span>':'<span class="st" style="background:rgba(255,255,255,.08);color:var(--mut)">Закрите</span>';
     var md=p.mode==='code'?' <span class="st" style="background:rgba(123,45,255,.18);color:#c4b5fd">🕵️ Анонімне</span>':' <span class="st" style="background:rgba(255,255,255,.06);color:var(--mut)">👤 Іменне</span>';
     st+=md;
-    var act='<button class="tiny" data-sel="'+p.id+'">Результати</button> ';
-    if(!p.published) act+='<button class="iconbtn" data-edit="'+p.id+'" title="Редагувати">'+IC_EDIT+'</button> ';
-    if(p.status==='active') act+='<button class="tiny ban" data-close="'+p.id+'">Закрити</button>';
-    else if(!p.published) act+='<button class="tiny ok2" data-act="'+p.id+'">Активувати</button>';
+    var act='<button class="tiny" data-sel="'+esc(p.id)+'">Результати</button> ';
+    if(!p.published) act+='<button class="iconbtn" data-edit="'+esc(p.id)+'" title="Редагувати">'+IC_EDIT+'</button> ';
+    if(p.status==='active') act+='<button class="tiny ban" data-close="'+esc(p.id)+'">Закрити</button>';
+    else if(!p.published) act+='<button class="tiny ok2" data-act="'+esc(p.id)+'">Активувати</button>';
     var tr=document.createElement('tr');
-    tr.innerHTML='<td data-label="Питання">'+esc(p.question)+'</td><td data-label="Статус">'+st+'</td><td data-label="Голосів">'+p.total+'</td><td data-label="Дії" class="wfull"><span class="tacts nowrapacts">'+act+'</span></td>';
+    tr.innerHTML='<td data-label="Питання">'+esc(p.question)+'</td><td data-label="Статус">'+st+'</td><td data-label="Голосів">'+esc(p.total)+'</td><td data-label="Дії" class="wfull"><span class="tacts nowrapacts">'+act+'</span></td>';
     tb.appendChild(tr);
   });
   tb.querySelectorAll('button[data-sel]').forEach(function(b){ b.onclick=function(){selectPoll(+b.dataset.sel);}; });
@@ -549,11 +549,11 @@ function renderStat(opts,t){
   (opts||[]).forEach(function(o,i){
     var c=(t.by&&t.by[String(i)])||0;
     var pill=document.createElement('div'); pill.className='pill';
-    pill.innerHTML='<div class="n" style="color:'+PAL[i%PAL.length]+'">'+c+'</div><div class="l">'+esc(o)+'</div>';
+    pill.innerHTML='<div class="n" style="color:'+PAL[i%PAL.length]+'">'+esc(c)+'</div><div class="l">'+esc(o)+'</div>';
     s.appendChild(pill);
   });
   var tot=document.createElement('div'); tot.className='pill';
-  tot.innerHTML='<div class="n">'+(t.total||0)+'</div><div class="l">Усього голосів</div>';
+  tot.innerHTML='<div class="n">'+esc(t.total||0)+'</div><div class="l">Усього голосів</div>';
   s.appendChild(tot);
 }
 function renderVotes(res){
@@ -576,7 +576,9 @@ function renderVotes(res){
   head.innerHTML='<th>#</th><th>Час</th><th>Кв.№</th><th>ПІБ</th><th>Телефон</th><th>Відповідь</th>';
   note.innerHTML='Натисніть на рядок, щоб побачити повну інформацію (IP, місто, GPS, пристрій).';
   res.rows.forEach(function(v,i){
-    var gps=(v.lat&&v.lon)?'<a class="geo" target="_blank" href="https://maps.google.com/?q='+v.lat+','+v.lon+'">'+(+v.lat).toFixed(4)+', '+(+v.lon).toFixed(4)+'</a>':'—';
+    var latN=parseFloat(v.lat), lonN=parseFloat(v.lon);
+    var gpsOk=isFinite(latN)&&isFinite(lonN)&&Math.abs(latN)<=90&&Math.abs(lonN)<=180;
+    var gps=gpsOk?'<a class="geo" target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+latN.toFixed(6)+','+lonN.toFixed(6)+'">'+latN.toFixed(4)+', '+lonN.toFixed(4)+'</a>':'—';
     var col=PAL[parseInt(v.choice,10)%PAL.length]||'#888';
     var tr=document.createElement('tr'); tr.className='vrow'; tr.style.cursor='pointer';
     tr.innerHTML='<td data-label="#">'+(i+1)+' <span style="color:var(--mut)">▸</span></td><td data-label="Час">'+fmt(v.time)+'</td><td data-label="Кв.№"><b>'+esc(v.apt)+'</b></td><td data-label="ПІБ">'+esc(v.fio)+'</td><td data-label="Телефон">'+esc(v.phone)+'</td>'+
@@ -618,7 +620,7 @@ function loadAdmins(){
 }
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-function fmt(t){if(!t)return'';var d=new Date(t);if(isNaN(d))return String(t);var p=function(n){return(n<10?'0':'')+n;};
+function fmt(t){if(!t)return'';var d=new Date(t);if(isNaN(d))return esc(String(t));var p=function(n){return(n<10?'0':'')+n;};
   return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
 
 /* ---------- Квартири та коди ---------- */
@@ -669,15 +671,15 @@ function renderApartments(list){
   if(!list.length){ tb.innerHTML='<tr><td colspan="6" style="color:var(--mut)">Нічого не знайдено</td></tr>'; return; }
   list.forEach(function(x){
     var tr=document.createElement('tr');
-    tr.innerHTML='<td data-label="Кв. №"><span style="display:inline-block;background:rgba(255,138,61,.18);color:#ffb27a;font-weight:800;font-size:16px;padding:3px 11px;border-radius:8px">'+x.apt_no+'</span></td>'+
-      '<td data-label="Парадне">'+x.parade+'</td>'+
-      '<td data-label="Поверх">'+x.floor+'</td>'+
+    tr.innerHTML='<td data-label="Кв. №"><span style="display:inline-block;background:rgba(255,138,61,.18);color:#ffb27a;font-weight:800;font-size:16px;padding:3px 11px;border-radius:8px">'+esc(x.apt_no)+'</span></td>'+
+      '<td data-label="Парадне">'+esc(x.parade)+'</td>'+
+      '<td data-label="Поверх">'+esc(x.floor)+'</td>'+
       '<td data-label="Код" class="wfull"><span class="codecell">'+
         '<b class="codeval" style="display:inline-block;background:rgba(34,224,123,.14);color:#9ff0c2;font-size:18px;font-weight:800;letter-spacing:2px;padding:5px 12px;border-radius:9px;border:1px solid rgba(34,224,123,.3)">'+esc(x.code)+'</b>'+
         '<button class="iconbtn" data-cp="'+esc(x.code)+'" title="Копіювати код">'+IC_COPY+'</button>'+
-        '<button class="iconbtn" data-sh="'+x.apt_no+'~'+esc(x.code)+'" title="Поділитися">'+IC_SHARE+'</button></span></td>'+
+        '<button class="iconbtn" data-sh="'+esc(x.apt_no)+'~'+esc(x.code)+'" title="Поділитися">'+IC_SHARE+'</button></span></td>'+
       '<td data-label="Оновлено" style="color:var(--mut)">'+(x.code_updated?fmt(x.code_updated):'—')+'</td>'+
-      '<td data-label="Дії"><button class="tiny ban" data-rg="'+x.id+'">Оновити</button></td>';
+      '<td data-label="Дії"><button class="tiny ban" data-rg="'+esc(x.id)+'">Оновити</button></td>';
     tb.appendChild(tr);
   });
   tb.querySelectorAll('button[data-cp]').forEach(function(b){ b.onclick=function(){ copyCode(b.dataset.cp,b); }; });
@@ -751,7 +753,7 @@ function pdfShort(){
     '<div style="display:flex;gap:18px;flex-wrap:wrap;">'+
       ((DATA.poll&&DATA.poll.options)||[]).map(function(o,i){ var c=(r.by&&r.by[String(i)])||0; return col(c,esc(o),PAL[i%PAL.length],pct(c,r.total)); }).join('')+
     '</div>'+
-    '<div style="margin-top:40px;font-family:Unbounded,Arial;font-weight:700;font-size:26px;text-align:center;">Усього голосів: '+r.total+'</div>'+
+    '<div style="margin-top:40px;font-family:Unbounded,Arial;font-weight:700;font-size:26px;text-align:center;">Усього голосів: '+esc(r.total)+'</div>'+
     '<div style="margin-top:48px;font-size:12px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:12px;text-align:center;">Голосування мешканців ЖБК «Метробудівник-3»</div>';
   elementToPdf(el,'golosuvannya-korotko.pdf','p');
 }
@@ -782,7 +784,7 @@ function pdfFull(){
     '<div style="font-size:18px;font-weight:700;margin:20px 0 6px;">'+esc((DATA.poll&&DATA.poll.question)||'Голосування')+'</div>'+
     '<div style="font-size:14px;margin-bottom:20px;">'+
       ((DATA.poll&&DATA.poll.options)||[]).map(function(o,i){ var c=(r.by&&r.by[String(i)])||0; return '<b style="color:'+PAL[i%PAL.length]+';">'+esc(o)+': '+c+' ('+pct(c,r.total)+'%)</b>'; }).join('　　')+
-      '　　<b>Усього: '+r.total+'</b></div>'+
+      '　　<b>Усього: '+esc(r.total)+'</b></div>'+
     '<table style="width:100%;border-collapse:collapse;font-size:12px;">'+
       '<thead><tr style="background:#f1f5f9;">'+
         ['#','Час','Кв.№','ПІБ власника','Телефон','Відповідь','IP','Місто','Країна','GPS','Пристрій']
